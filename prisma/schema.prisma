@@ -1,0 +1,412 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(uuid())
+  name            String
+  email           String   @unique
+  password_hash   String
+  role            String   @default("CANDIDATE") // ADMIN, RECRUITER, CANDIDATE
+  organization_id String?
+  is_active       Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  organization         Organization?            @relation(fields: [organization_id], references: [id], onDelete: SetNull)
+  candidate_profile    CandidateProfile?
+  recruiter_profile    RecruiterProfile?
+  jobs                 Job[]
+  applications         Application[]            @relation("CandidateApplications")
+  interviews           Interview[]              @relation("CandidateInterviews")
+  recruiter_interviews Interview[]              @relation("RecruiterInterviews")
+  invitations          InterviewInvitation[]
+  question_banks       QuestionBank[]
+  notifications        Notification[]
+  recruiter_notes      RecruiterNote[]
+  status_history       CandidateStatusHistory[]
+  ai_sessions          AISession[]
+  audit_logs           AuditLog[]
+
+  @@index([email])
+  @@index([role])
+  @@index([organization_id])
+}
+
+model Organization {
+  id         String   @id @default(uuid())
+  name       String
+  domain     String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  users User[]
+  jobs  Job[]
+}
+
+model CandidateProfile {
+  id              String   @id @default(uuid())
+  user_id         String   @unique
+  phone           String?
+  location        String?
+  education       String?
+  degree          String?
+  college         String?
+  graduation_year Int?
+  bio             String?
+  linkedin        String?
+  github          String?
+  portfolio       String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model RecruiterProfile {
+  id         String   @id @default(uuid())
+  user_id    String   @unique
+  department String?
+  title      String?
+  phone      String?
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model Job {
+  id               String   @id @default(uuid())
+  organization_id  String?
+  recruiter_id     String
+  title            String
+  department       String
+  location         String
+  employment_type  String   @default("FULL_TIME") // FULL_TIME, PART_TIME, CONTRACT, INTERNSHIP
+  experience_req   String
+  salary_range     String?
+  description      String
+  responsibilities String?
+  required_skills  String // JSON string or comma-separated
+  preferred_skills String?
+  status           String   @default("OPEN") // OPEN, CLOSED, DRAFT
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  organization Organization?         @relation(fields: [organization_id], references: [id], onDelete: SetNull)
+  recruiter    User                 @relation(fields: [recruiter_id], references: [id], onDelete: Cascade)
+  skills       JobSkill[]
+  applications Application[]
+  interviews   Interview[]
+  invitations  InterviewInvitation[]
+
+  @@index([recruiter_id])
+  @@index([organization_id])
+}
+
+model JobSkill {
+  id          String  @id @default(uuid())
+  job_id      String
+  skill_name  String
+  is_required Boolean @default(true)
+
+  job Job @relation(fields: [job_id], references: [id], onDelete: Cascade)
+
+  @@unique([job_id, skill_name])
+}
+
+model Application {
+  id           String   @id @default(uuid())
+  job_id       String
+  candidate_id String
+  status       String   @default("APPLIED") // APPLIED, INTERVIEW_INVITED, INTERVIEW_STARTED, INTERVIEW_COMPLETED, UNDER_REVIEW, SHORTLISTED, REJECTED, SELECTED, HIRED; legacy: INTERVIEW, COMPLETED
+  match_score  Float    @default(0.0)
+  notes        String?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  job        Job         @relation(fields: [job_id], references: [id], onDelete: Cascade)
+  candidate  User        @relation("CandidateApplications", fields: [candidate_id], references: [id], onDelete: Cascade)
+  interviews Interview[]
+
+  @@unique([job_id, candidate_id])
+  @@index([job_id])
+  @@index([candidate_id])
+}
+
+model Resume {
+  id              String   @id @default(uuid())
+  candidate_id    String
+  file_path       String
+  extracted_text  String
+  structured_json String? // Parsed JSON string
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  skills ResumeSkill[]
+
+  @@index([candidate_id])
+}
+
+model ResumeSkill {
+  id          String  @id @default(uuid())
+  resume_id   String
+  skill_name  String
+  proficiency String? // BEGINNER, INTERMEDIATE, ADVANCED, EXPERT
+
+  resume Resume @relation(fields: [resume_id], references: [id], onDelete: Cascade)
+
+  @@unique([resume_id, skill_name])
+}
+
+model Interview {
+  id                 String    @id @default(uuid())
+  application_id     String?
+  candidate_id       String
+  recruiter_id       String?
+  job_id             String?
+  title              String
+  type               String    @default("REAL") // REAL, PRACTICE, AI_VIDEO, AI_TECHNICAL, AI_HR, AI_SCREENING
+  status             String    @default("SCHEDULED") // DRAFT, SENT, OPENED, STARTED, IN_PROGRESS, COMPLETED, EXPIRED, CANCELLED
+  current_difficulty String    @default("ADAPTIVE") // EASY, MEDIUM, HARD, EXPERT, ADAPTIVE
+  overall_score      Float     @default(0.0)
+  question_count     Int       @default(5)
+  duration_minutes   Int       @default(30)
+  expires_at         DateTime?
+  scheduled_at       DateTime?
+  started_at         DateTime?
+  completed_at       DateTime?
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  application       Application?          @relation(fields: [application_id], references: [id], onDelete: SetNull)
+  candidate         User                  @relation("CandidateInterviews", fields: [candidate_id], references: [id], onDelete: Cascade)
+  recruiter         User?                 @relation("RecruiterInterviews", fields: [recruiter_id], references: [id], onDelete: SetNull)
+  job               Job?                  @relation(fields: [job_id], references: [id], onDelete: SetNull)
+  questions         InterviewQuestion[]
+  invitations       InterviewInvitation[]
+  score             InterviewScore?
+  proctoring_events ProctoringEvent[]
+
+  @@index([candidate_id])
+  @@index([recruiter_id])
+  @@index([job_id])
+  @@index([status])
+}
+
+model InterviewInvitation {
+  id            String    @id @default(uuid())
+  interview_id  String
+  candidate_id  String
+  job_id        String
+  token_hash    String    @unique
+  expires_at    DateTime
+  sent_at       DateTime? @default(now())
+  opened_at     DateTime?
+  started_at    DateTime?
+  completed_at  DateTime?
+  status        String    @default("SENT") // SENT, OPENED, STARTED, COMPLETED, EXPIRED, CANCELLED
+  max_attempts  Int       @default(1)
+  attempt_count Int       @default(0)
+  created_at    DateTime  @default(now())
+
+  interview Interview @relation(fields: [interview_id], references: [id], onDelete: Cascade)
+  candidate User      @relation(fields: [candidate_id], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [job_id], references: [id], onDelete: Cascade)
+
+  @@index([token_hash])
+  @@index([interview_id])
+  @@index([candidate_id])
+}
+
+model InterviewQuestion {
+  id                  String   @id @default(uuid())
+  interview_id        String
+  question_text       String
+  category            String   @default("Technical") // Introduction, HR, Behavioral, Technical, Situational, Problem Solving, Role Specific, Follow-up
+  difficulty          String   @default("MEDIUM") // EASY, MEDIUM, HARD, EXPERT
+  skill               String?
+  expected_answer     String?
+  evaluation_criteria String?
+  order_index         Int
+  time_limit_seconds  Int      @default(180)
+  created_at          DateTime @default(now())
+
+  interview Interview @relation(fields: [interview_id], references: [id], onDelete: Cascade)
+  answers   Answer[]
+
+  @@index([interview_id])
+  @@unique([interview_id, order_index])
+}
+
+model Answer {
+  id                     String    @id @default(uuid())
+  interview_question_id String
+  candidate_id           String
+  answer_text            String
+  transcript             String?
+  video_ref              String?
+  audio_ref              String?
+  start_time             DateTime?
+  end_time               DateTime?
+  score_technical        Float?
+  score_communication    Float?
+  score_problem_solving  Float?
+  score_confidence       Float?
+  relevance_score        Float?
+  overall_score          Float?
+  evaluation_status      String    @default("SUCCESS") // SUCCESS, FAILED, EMPTY
+  feedback               String?
+  response_time_seconds  Int       @default(0)
+  answered_at            DateTime  @default(now())
+
+  question InterviewQuestion @relation(fields: [interview_question_id], references: [id], onDelete: Cascade)
+
+  @@index([interview_question_id])
+  @@index([candidate_id])
+  @@unique([interview_question_id, candidate_id])
+}
+
+model InterviewScore {
+  id                    String   @id @default(uuid())
+  interview_id          String   @unique
+  overall_score         Float    @default(0)
+  technical_score       Float    @default(0)
+  communication_score   Float    @default(0)
+  problem_solving_score Float    @default(0)
+  behavioral_score      Float    @default(0)
+  confidence_score      Float?
+  eye_contact_score     Float?
+  summary_feedback      String?
+  strengths             String? // Comma-separated or JSON
+  improvement_areas     String? // Comma-separated or JSON
+  created_at            DateTime @default(now())
+
+  interview Interview @relation(fields: [interview_id], references: [id], onDelete: Cascade)
+}
+
+model PerformanceMetric {
+  id                  String   @id @default(uuid())
+  candidate_id        String
+  total_interviews    Int      @default(0)
+  avg_overall_score   Float    @default(0)
+  avg_technical       Float    @default(0)
+  avg_communication   Float    @default(0)
+  avg_problem_solving Float    @default(0)
+  avg_eye_contact     Float    @default(0)
+  highest_score       Float    @default(0)
+  strength_categories String?
+  weakness_categories String?
+  updated_at          DateTime @updatedAt
+
+  @@index([candidate_id])
+  @@unique([candidate_id])
+}
+
+model ProctoringEvent {
+  id             String   @id @default(uuid())
+  interview_id   String
+  event_type     String // FACE_NOT_DETECTED, MULTIPLE_FACES, LOOKING_AWAY, TAB_SWITCH, MIC_DISCONNECTED
+  warning_number Int
+  timestamp      DateTime @default(now())
+
+  interview Interview @relation(fields: [interview_id], references: [id], onDelete: Cascade)
+
+  @@index([interview_id])
+}
+
+model QuestionBank {
+  id                  String   @id @default(uuid())
+  question            String
+  category            String // Technical, Behavioral, Situational, HR, Communication, Problem Solving
+  difficulty          String // EASY, MEDIUM, HARD, EXPERT
+  skill               String
+  expected_answer     String?
+  evaluation_criteria String?
+  created_by_id       String?
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  creator User? @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([skill])
+  @@index([category])
+  @@unique([question, category, difficulty, skill])
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  user_id    String
+  title      String
+  message    String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@unique([user_id, title, message])
+}
+
+model CandidateStatusHistory {
+  id           String   @id @default(uuid())
+  candidate_id String
+  changed_by   String
+  old_status   String
+  new_status   String
+  reason       String?
+  created_at   DateTime @default(now())
+
+  user User @relation(fields: [candidate_id], references: [id], onDelete: Cascade)
+}
+
+model RecruiterNote {
+  id           String   @id @default(uuid())
+  recruiter_id String
+  candidate_id String
+  job_id       String?
+  note         String
+  created_at   DateTime @default(now())
+
+  recruiter User @relation(fields: [recruiter_id], references: [id], onDelete: Cascade)
+}
+
+model AISession {
+  id           String   @id @default(uuid())
+  user_id      String
+  session_type String // RECRUITER_BOT, PRACTICE_INTERVIEW, INTERVIEW_PREP
+  context_json String?
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  user_id       String?
+  action        String // RECRUITER_CREATED_JOB, INTERVIEW_SENT, CANDIDATE_OPENED_LINK, CANDIDATE_SUBMITTED_ANSWER, CANDIDATE_SHORTLISTED
+  entity_type   String // JOB, INTERVIEW, INVITATION, APPLICATION
+  entity_id     String
+  metadata_json String?
+  created_at    DateTime @default(now())
+
+  user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([entity_id])
+  @@index([action])
+}
+
+model EmailLog {
+  id              String   @id @default(uuid())
+  recipient_email String
+  subject         String
+  body_text       String
+  sent_at         DateTime @default(now())
+  status          String   @default("SENT") // SENT, FAILED
+}
