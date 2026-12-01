@@ -129,3 +129,22 @@ npm run start
 - `POST /api/interviews/[id]/answer` - Submit answer response, calculate AI scores & adjust adaptive difficulty
 - `POST /api/recruiter-bot/chat` - Interactive AI recruiter assistant chat endpoint
 - `POST /api/resumes/upload` - Resume file upload & skill parser
+
+---
+
+## 📸 Platform Screenshots
+
+### Recruiter Hiring & Assessment Workspace
+![Recruiter Dashboard](docs/screenshots/recruiter-dashboard.png)
+
+### Candidate Hiring Funnel & Evaluations
+![Recruiter Hiring Funnel & Evaluations](docs/screenshots/recruiter-hiring-funnel.png)
+
+### Side-by-Side Candidate Comparison
+![Side-by-Side Candidate Comparison](docs/screenshots/recruiter-compare-candidates.png)
+
+### Candidate Portal Dashboard & Interview Invitations
+![Candidate Dashboard](docs/screenshots/candidate-dashboard.png)
+
+### Live Voice AI Interview Terminal & Camera Proctoring
+![Live Voice AI Interview Terminal](docs/screenshots/live-voice-interview-terminal.png)
